@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-export const LIVE_TUNNEL_API = 'https://tribune-writing-regular-extract.trycloudflare.com/api/v1';
+export const LIVE_TUNNEL_API = 'https://hammer-homes-statutory-elephant.trycloudflare.com/api/v1';
 
 export function getBaseUrl(): string {
   if (typeof window !== 'undefined') {
