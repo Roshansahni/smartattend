@@ -40,6 +40,8 @@ jobs:
         run: |
           cd frontend
           npm run build
+          cp ../SmartAttend_Final_Presentation_34_Slides.pptx dist/ || true
+          touch dist/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
