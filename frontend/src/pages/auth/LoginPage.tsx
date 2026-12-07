@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { Mail, Lock, CalendarCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { getBaseUrl } from '@/services/api';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
@@ -25,9 +26,16 @@ export default function LoginPage() {
     try {
       await login(data.email, data.password);
       toast.success('Logged in successfully');
-      setTimeout(() => navigate('/'), 200);
+      setTimeout(() => navigate('/'), 150);
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || err.message || 'Authentication failed');
+      const detail = err.response?.data?.detail;
+      if (detail) {
+        toast.error(detail);
+      } else if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
+        toast.error(`Cannot reach backend at ${getBaseUrl()}. Start SmartAttend or update Backend Endpoint below.`);
+      } else {
+        toast.error(err.message || 'Authentication failed');
+      }
     }
   };
 
@@ -45,6 +53,11 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <Input label="Email Address" type="email" leftIcon={<Mail className="h-4 w-4" />} error={errors.email?.message} {...register('email')} />
           <Input label="Password" type="password" leftIcon={<Lock className="h-4 w-4" />} error={errors.password?.message} {...register('password')} />
+          <div className="flex justify-end">
+            <Link to="/forgot-password" className="text-xs text-primary-600 hover:underline">
+              Forgot password?
+            </Link>
+          </div>
           <Button type="submit" className="w-full mt-2" isLoading={isSubmitting}>Sign In</Button>
         </form>
 

@@ -1,16 +1,54 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { erpService } from '@/services/erp.service';
+import { courseService } from '@/services/course.service';
+import { facultyService } from '@/services/faculty.service';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { Calendar, Plus, Clock, MapPin, User, BookOpen } from 'lucide-react';
+import { Calendar, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function TimetableManagementPage() {
+  const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [courseId, setCourseId] = useState('');
+  const [facultyId, setFacultyId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [day, setDay] = useState('Monday');
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('10:00');
+  const [roomNumber, setRoomNumber] = useState('LH-101');
+
   const { data: schedule = [] } = useQuery({
     queryKey: ['admin-timetable'],
     queryFn: () => erpService.getTimetable(),
+  });
+  const { data: courses = [] } = useQuery({ queryKey: ['courses'], queryFn: () => courseService.getCourses() });
+  const { data: facultyData } = useQuery({ queryKey: ['faculty-list'], queryFn: () => facultyService.getFaculty() });
+  const { data: depts = [] } = useQuery({ queryKey: ['departments'], queryFn: () => erpService.getDepartments() });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      erpService.createTimetableEntry({
+        course_id: courseId || courses[0]?.id,
+        faculty_id: facultyId || facultyData?.items?.[0]?.id,
+        department_id: departmentId || depts[0]?.id,
+        day_of_week: day,
+        start_time: startTime,
+        end_time: endTime,
+        room_number: roomNumber,
+        semester: 7,
+        section: 'A',
+      }),
+    onSuccess: () => {
+      toast.success('Timetable lecture slot created!');
+      setShowForm(false);
+      queryClient.invalidateQueries({ queryKey: ['admin-timetable'] });
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.detail || 'Failed to create lecture slot');
+    },
   });
 
   return (
@@ -20,10 +58,72 @@ export default function TimetableManagementPage() {
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Timetable & Schedule Management</h2>
           <p className="text-sm text-slate-500">Configure lecture slots, faculty room assignments, and academic time slots</p>
         </div>
-        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => toast.success('Slot schedule modal opened')}>
-          Create Lecture Slot
+        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setShowForm(!showForm)}>
+          {showForm ? 'Cancel' : 'Create Lecture Slot'}
         </Button>
       </div>
+
+      {showForm && (
+        <Card>
+          <CardHeader>
+            <h3 className="font-semibold text-base">Add New Class Slot</h3>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createMutation.mutate();
+              }}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+            >
+              <select
+                value={courseId || courses[0]?.id || ''}
+                onChange={(e) => setCourseId(e.target.value)}
+                className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+              >
+                {courses.map(c => (
+                  <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
+                ))}
+              </select>
+              <select
+                value={facultyId || facultyData?.items?.[0]?.id || ''}
+                onChange={(e) => setFacultyId(e.target.value)}
+                className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+              >
+                {facultyData?.items?.map(f => (
+                  <option key={f.id} value={f.id}>{f.user.full_name}</option>
+                ))}
+              </select>
+              <select
+                value={departmentId || depts[0]?.id || ''}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+              >
+                {depts.map((d: any) => (
+                  <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                ))}
+              </select>
+              <select
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+                className="px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+              >
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <input type="text" value={startTime} onChange={(e) => setStartTime(e.target.value)} placeholder="09:00" className="w-1/2 px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                <input type="text" value={endTime} onChange={(e) => setEndTime(e.target.value)} placeholder="10:00" className="w-1/2 px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg" />
+              </div>
+              <div className="flex gap-2">
+                <input type="text" value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="Room No" className="w-1/2 px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                <Button type="submit" isLoading={createMutation.isPending} className="w-1/2">Save Slot</Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

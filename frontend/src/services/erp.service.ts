@@ -45,6 +45,14 @@ export const erpService = {
     return (await api.put(`/notifications/${id}/read`)).data;
   },
 
+  // Departments
+  async getDepartments() {
+    return (await api.get('/departments')).data;
+  },
+  async createDepartment(data: { name: string; code: string; description?: string }) {
+    return (await api.post('/departments', data)).data;
+  },
+
   // Analytics & AI Prediction
   async getAiPredictions() {
     return (await api.get('/analytics/ai-prediction')).data;
@@ -57,5 +65,35 @@ export const erpService = {
   },
   async getSystemConfig() {
     return (await api.get('/analytics/system-config')).data;
+  },
+  async updateSystemConfig(data: {
+    attendance_threshold_percentage: number;
+    qr_rotation_interval_seconds: number;
+    qr_token_expiration_seconds: number;
+    gps_geofence_radius_meters: number;
+    gps_verification_enabled: boolean;
+    anti_proxy_detection_enabled: boolean;
+  }) {
+    return (await api.put('/analytics/system-config', data)).data;
+  },
+
+  // Reports
+  async getReportsSummary() {
+    return (await api.get('/reports/summary')).data;
+  },
+  async downloadReport(format: 'pdf' | 'csv', courseId?: string) {
+    const params = courseId ? { course_id: courseId } : {};
+    const response = await api.get(`/reports/attendance/${format}`, {
+      params,
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `smartattend_report.${format}`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
 };

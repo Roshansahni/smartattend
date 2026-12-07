@@ -80,6 +80,23 @@ class LiveAttendanceRecord(BaseModel):
     marked_at: datetime
     verification_method: str
     is_edited: bool
+    distance_meters: Optional[float] = None
+
+
+class CourseStartRequest(BaseModel):
+    gps_required: bool = False
+    location_lat: Optional[float] = None
+    location_lng: Optional[float] = None
+    location_radius_meters: int = 100
+    force_new: bool = False
+
+
+class ManualAttendanceRequest(BaseModel):
+    course_id: uuid.UUID
+    student_id: uuid.UUID
+    is_present: bool
+    edit_reason: str
+    session_id: Optional[uuid.UUID] = None
 
 
 class CourseAttendanceStats(BaseModel):

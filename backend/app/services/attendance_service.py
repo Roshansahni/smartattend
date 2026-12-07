@@ -292,6 +292,21 @@ async def mark_attendance(
         await db.rollback()
         raise DuplicateAttendanceException()
 
+    audit = AuditLog(
+        id=uuid.uuid4(),
+        user_id=student_user_id,
+        action="ATTENDANCE_MARK_QR",
+        resource_type="attendance_record",
+        resource_id=str(record.id),
+        ip_address=ip_address,
+        new_value={
+            "session_id": str(att_session.id),
+            "distance_meters": round(distance_meters, 2) if distance_meters is not None else None,
+        },
+    )
+    db.add(audit)
+    await db.flush()
+
     return record
 
 
@@ -358,6 +373,7 @@ async def get_session_live_attendance(session_id: uuid.UUID, db: AsyncSession) -
             "marked_at": r.marked_at,
             "verification_method": r.verification_method,
             "is_edited": r.is_edited,
+            "distance_meters": r.distance_meters,
         }
         for r in records
     ]

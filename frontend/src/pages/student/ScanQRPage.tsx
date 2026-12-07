@@ -1,24 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Camera, MapPin, CheckCircle, XCircle, Upload, Loader2, RefreshCw } from 'lucide-react';
+import { Camera, MapPin, CheckCircle, XCircle, Upload } from 'lucide-react';
 import { attendanceService } from '@/services/attendance.service';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 
 export default function ScanQRPage() {
+  const queryClient = useQueryClient();
   const [scanning, setScanning] = useState(false);
   const [loadingCamera, setLoadingCamera] = useState(false);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const coordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     navigator.geolocation?.getCurrentPosition(
-      pos => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => console.log('Location permission not granted or unavailable')
+      pos => {
+        const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        coordsRef.current = c;
+        setCoords(c);
+      },
+      () => console.log('Location permission not granted or unavailable'),
+      { enableHighAccuracy: true, timeout: 8000 }
     );
 
     return () => {
@@ -32,16 +40,32 @@ export default function ScanQRPage() {
     };
   }, []);
 
-  const handleDecodedToken = async (token: string) => {
+  const extractToken = (rawText: string): string => {
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.token) return String(parsed.token);
+      } catch (_) {}
+    }
+    return trimmed;
+  };
+
+  const handleDecodedToken = async (rawToken: string) => {
+    const token = extractToken(rawToken);
+    const currentCoords = coordsRef.current;
     try {
-      await attendanceService.markAttendance(token, coords?.lat, coords?.lng);
+      const res = await attendanceService.markAttendance(token, currentCoords?.lat, currentCoords?.lng);
       setStatus('success');
-      setMessage('Attendance marked successfully!');
+      setMessage(res?.message || 'Attendance marked successfully!');
       toast.success('Attendance recorded');
+      queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
+      queryClient.invalidateQueries({ queryKey: ['my-attendance-summary'] });
     } catch (e: any) {
+      const errMsg = e.response?.data?.detail || 'Verification failed or expired QR token';
       setStatus('error');
-      setMessage(e.response?.data?.detail || 'Verification error or expired token');
-      toast.error(e.response?.data?.detail || 'Verification error');
+      setMessage(errMsg);
+      toast.error(errMsg);
     }
   };
 
@@ -63,44 +87,28 @@ export default function ScanQRPage() {
       scannerRef.current = scanner;
       const config = { fps: 10, qrbox: { width: 240, height: 240 } };
 
+      const onScanSuccess = async (decodedText: string) => {
+        try {
+          if (scanner.isScanning) {
+            await scanner.stop();
+          }
+        } catch (_) {}
+        setScanning(false);
+        await handleDecodedToken(decodedText);
+      };
+
       try {
-        await scanner.start(
-          { facingMode: 'environment' },
-          config,
-          async (token) => {
-            try {
-              if (scanner.isScanning) {
-                await scanner.stop();
-              }
-            } catch (_) {}
-            setScanning(false);
-            await handleDecodedToken(token);
-          },
-          () => {}
-        );
+        await scanner.start({ facingMode: 'environment' }, config, onScanSuccess, () => {});
       } catch (envErr) {
-        console.warn('Environment camera failed, falling back to default camera', envErr);
-        await scanner.start(
-          { facingMode: 'user' },
-          config,
-          async (token) => {
-            try {
-              if (scanner.isScanning) {
-                await scanner.stop();
-              }
-            } catch (_) {}
-            setScanning(false);
-            await handleDecodedToken(token);
-          },
-          () => {}
-        );
+        console.warn('Environment camera failed, falling back to front camera', envErr);
+        await scanner.start({ facingMode: 'user' }, config, onScanSuccess, () => {});
       }
 
       setScanning(true);
     } catch (err: any) {
       console.error('Camera startup error:', err);
       setScanning(false);
-      toast.error(err.message || 'Unable to open camera. You can use "Take Photo / Upload QR" below.');
+      toast.error(err.message || 'Unable to open camera. Use "Snap Photo / Upload QR Image" below.');
     } finally {
       setLoadingCamera(false);
     }
@@ -124,18 +132,21 @@ export default function ScanQRPage() {
 
     setStatus('idle');
     const toastId = toast.loading('Reading QR code from photo...');
+    const helperScanner = new Html5Qrcode('qr-file-helper');
 
     try {
-      const helperScanner = new Html5Qrcode('qr-file-helper');
       const token = await helperScanner.scanFile(file, false);
       toast.dismiss(toastId);
       await handleDecodedToken(token);
-    } catch (err: any) {
+    } catch {
       toast.dismiss(toastId);
       setStatus('error');
       setMessage('Could not detect a clear QR code in the image. Please take a closer photo.');
       toast.error('No QR code detected in image');
     } finally {
+      try {
+        await helperScanner.clear();
+      } catch (_) {}
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -175,7 +186,6 @@ export default function ScanQRPage() {
 
           {status === 'idle' && (
             <div className="space-y-4">
-              {/* Isolated camera preview element */}
               <div
                 id="qr-reader"
                 className="w-full bg-slate-950 rounded-2xl overflow-hidden min-h-[260px] flex items-center justify-center border border-slate-800"
@@ -224,15 +234,19 @@ export default function ScanQRPage() {
             </div>
           )}
 
-          {/* Hidden helper element for file scanning */}
-          <div id="qr-file-helper" className="hidden" />
+          <div id="qr-file-helper" className="sr-only" />
         </CardContent>
       </Card>
 
-      {coords && (
+      {coords ? (
         <div className="text-xs text-slate-500 flex items-center justify-center gap-2 p-2 bg-slate-100 dark:bg-slate-800 rounded-lg">
           <MapPin className="h-4 w-4 text-green-500 shrink-0" />
           <span>GPS Geolocation Ready: {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}</span>
+        </div>
+      ) : (
+        <div className="text-xs text-amber-600 flex items-center justify-center gap-2 p-2 bg-amber-50 dark:bg-amber-950/30 rounded-lg">
+          <MapPin className="h-4 w-4 shrink-0" />
+          <span>GPS location pending or unavailable (optional unless session requires geofencing)</span>
         </div>
       )}
     </div>

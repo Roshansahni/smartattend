@@ -37,9 +37,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const customApi = localStorage.getItem('smartattend_custom_api');
     localStorage.clear();
+    if (customApi) localStorage.setItem('smartattend_custom_api', customApi);
     setUser(null);
-    window.location.href = '/login';
+    window.location.hash = '#/login';
   };
 
   const role = user?.roles?.[0] ?? null;

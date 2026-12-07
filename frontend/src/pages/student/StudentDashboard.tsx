@@ -2,33 +2,30 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   GraduationCap, TrendingUp, AlertTriangle, QrCode, Calendar,
-  FileText, ShieldCheck, Sparkles, BookOpen, Download
+  FileText, ShieldCheck, Sparkles, BookOpen
 } from 'lucide-react';
 import { attendanceService } from '@/services/attendance.service';
-import { courseService } from '@/services/course.service';
 import { StatCard } from '@/components/ui/StatCard';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Badge } from '@/components/ui/Badge';
-import { formatDateTime } from '@/utils/format';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 
 export default function StudentDashboard() {
-  const { data: records = [] } = useQuery({
-    queryKey: ['my-attendance'],
-    queryFn: () => attendanceService.getMyAttendance(),
+  const { data: summary } = useQuery({
+    queryKey: ['my-attendance-summary'],
+    queryFn: () => attendanceService.getMySummary(),
   });
 
-  const { data: courses = [] } = useQuery({
-    queryKey: ['courses'],
-    queryFn: () => courseService.getCourses(),
-  });
+  const total = summary?.total_sessions ?? 0;
+  const present = summary?.attended_sessions ?? 0;
+  const percentage = summary?.percentage ?? 100;
+  const subjects = summary?.subjects || [];
+  const isLowAttendance = total > 0 && percentage < 75;
 
-  const total = records.length > 0 ? records.length : 16;
-  const present = records.length > 0 ? records.filter(r => r.is_present).length : 14;
-  const percentage = (present / total) * 100;
-  const isLowAttendance = percentage < 75;
+  const riskLabel =
+    total === 0 ? 'No Sessions Recorded' : percentage >= 75 ? 'Low Risk (Safe)' : percentage >= 65 ? 'Moderate Risk' : 'High Risk (Shortage)';
 
   return (
     <div className="space-y-6">
@@ -37,8 +34,8 @@ export default function StudentDashboard() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Student Academic Portal</h2>
-            <Badge variant={percentage >= 75 ? 'success' : 'danger'}>
-              {percentage >= 75 ? 'ELIGIBLE FOR EXAMS' : 'SHORTAGE ALERT'}
+            <Badge variant={isLowAttendance ? 'danger' : 'success'}>
+              {isLowAttendance ? 'SHORTAGE ALERT' : 'ELIGIBLE FOR EXAMS'}
             </Badge>
           </div>
           <p className="text-sm text-slate-500">B.Tech Computer Science & Engineering • 7th Semester</p>
@@ -63,28 +60,28 @@ export default function StudentDashboard() {
         <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl flex items-start gap-3">
           <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
           <div className="text-xs text-red-700 dark:text-red-300">
-            <span className="font-bold text-sm block">⚠️ Low Attendance Warning Notice</span>
+            <span className="font-bold text-sm block">Low Attendance Warning Notice</span>
             Your current aggregate attendance ({percentage.toFixed(1)}%) is below the mandatory 75% university threshold.
-            Please attend all upcoming laboratory and lecture sessions to avoid debarment from semester-end examinations.
+            Please attend upcoming laboratory and lecture sessions to avoid debarment.
           </div>
         </div>
       )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Classes" value={total} icon={<GraduationCap className="h-5 w-5" />} color="blue" />
+        <StatCard label="Total Sessions" value={total} icon={<GraduationCap className="h-5 w-5" />} color="blue" />
         <StatCard label="Attended Classes" value={present} icon={<TrendingUp className="h-5 w-5" />} color="green" />
-        <StatCard label="Missed Classes" value={total - present} icon={<AlertTriangle className="h-5 w-5" />} color="red" />
+        <StatCard label="Missed Classes" value={Math.max(0, total - present)} icon={<AlertTriangle className="h-5 w-5" />} color="red" />
         <StatCard label="Overall Attendance" value={`${percentage.toFixed(1)}%`} icon={<ShieldCheck className="h-5 w-5" />} color={percentage >= 75 ? 'purple' : 'yellow'} />
       </div>
 
-      {/* AI Attendance Prediction & Progress */}
+      {/* Attendance Summary & Subject Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-1">
           <CardHeader>
             <h3 className="font-semibold text-lg flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary-600" />
-              AI Attendance Forecast
+              Attendance Compliance
             </h3>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -92,22 +89,22 @@ export default function StudentDashboard() {
               <div className="text-4xl font-extrabold text-slate-900 dark:text-white mb-1">
                 {percentage.toFixed(1)}%
               </div>
-              <p className="text-xs text-slate-400 mb-3">Overall Completion</p>
+              <p className="text-xs text-slate-400 mb-3">Overall Standing</p>
               <ProgressBar value={percentage} showLabel={false} className="max-w-[200px] mx-auto" />
             </div>
 
             <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">Risk Assessment:</span>
-                <span className="font-bold text-green-600">Low Risk (Safe)</span>
+                <span className={`font-bold ${isLowAttendance ? 'text-red-600' : 'text-green-600'}`}>{riskLabel}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Forecasted Final %:</span>
-                <span className="font-mono font-bold text-primary-600">88.4%</span>
+                <span className="text-slate-500">Required Mandate:</span>
+                <span className="font-mono font-bold text-primary-600">75.0%</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Max Absences Allowed:</span>
-                <span className="font-mono font-bold text-amber-500">3 Sessions</span>
+                <span className="text-slate-500">Enrolled Courses:</span>
+                <span className="font-mono font-bold text-slate-700 dark:text-slate-200">{subjects.length}</span>
               </div>
             </div>
           </CardContent>
@@ -133,47 +130,32 @@ export default function StudentDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                <tr>
-                  <td className="px-6 py-3">
-                    <span className="font-bold text-xs text-primary-600 font-mono block">CS401</span>
-                    <span className="font-medium text-slate-900 dark:text-white">Distributed Systems & Cloud Computing</span>
-                  </td>
-                  <td className="px-4 py-3 text-center font-mono text-xs">{present} / {total}</td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="font-bold font-mono text-xs text-green-600">{percentage.toFixed(1)}%</span>
-                  </td>
-                  <td className="px-6 py-3 text-right">
-                    <Badge variant={percentage >= 75 ? 'success' : 'danger'}>
-                      {percentage >= 75 ? 'ELIGIBLE' : 'DEBARRED'}
-                    </Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-6 py-3">
-                    <span className="font-bold text-xs text-primary-600 font-mono block">CS402</span>
-                    <span className="font-medium text-slate-900 dark:text-white">Machine Learning & Neural Networks</span>
-                  </td>
-                  <td className="px-4 py-3 text-center font-mono text-xs">15 / 16</td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="font-bold font-mono text-xs text-green-600">93.8%</span>
-                  </td>
-                  <td className="px-6 py-3 text-right">
-                    <Badge variant="success">ELIGIBLE</Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-6 py-3">
-                    <span className="font-bold text-xs text-primary-600 font-mono block">CS403</span>
-                    <span className="font-medium text-slate-900 dark:text-white">Cybersecurity & Cryptography</span>
-                  </td>
-                  <td className="px-4 py-3 text-center font-mono text-xs">12 / 16</td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="font-bold font-mono text-xs text-amber-500">75.0%</span>
-                  </td>
-                  <td className="px-6 py-3 text-right">
-                    <Badge variant="warning">ON THRESHOLD</Badge>
-                  </td>
-                </tr>
+                {subjects.map((sub: any) => (
+                  <tr key={sub.course_id}>
+                    <td className="px-6 py-3">
+                      <span className="font-bold text-xs text-primary-600 font-mono block">{sub.course_code}</span>
+                      <span className="font-medium text-slate-900 dark:text-white">{sub.course_name}</span>
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono text-xs">{sub.attended} / {sub.total}</td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`font-bold font-mono text-xs ${sub.percentage >= 75 ? 'text-green-600' : 'text-red-600'}`}>
+                        {sub.percentage.toFixed(1)}%
+                      </span>
+                    </td>
+                    <td className="px-6 py-3 text-right">
+                      <Badge variant={sub.percentage >= 75 ? 'success' : 'danger'}>
+                        {sub.percentage >= 75 ? 'ELIGIBLE' : 'SHORTAGE'}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+                {subjects.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-center py-8 text-xs text-slate-400">
+                      No course enrollment records found yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </CardContent>

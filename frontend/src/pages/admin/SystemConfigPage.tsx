@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { erpService } from '@/services/erp.service';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import toast from 'react-hot-toast';
-import { Sliders, Shield, QrCode, MapPin, Save, AlertTriangle } from 'lucide-react';
+import { Sliders, QrCode, MapPin, Save } from 'lucide-react';
 
 export default function SystemConfigPage() {
   const [threshold, setThreshold] = useState(75);
@@ -13,21 +15,54 @@ export default function SystemConfigPage() {
   const [gpsEnforced, setGpsEnforced] = useState(true);
   const [antiProxyMode, setAntiProxyMode] = useState(true);
 
+  const { data: config } = useQuery({
+    queryKey: ['system-config'],
+    queryFn: () => erpService.getSystemConfig(),
+  });
+
+  useEffect(() => {
+    if (config) {
+      setThreshold(config.attendance_threshold_percentage ?? 75);
+      setRotationInterval(config.qr_rotation_interval_seconds ?? 25);
+      setExpirationWindow(config.qr_token_expiration_seconds ?? 30);
+      setGeofenceRadius(config.gps_geofence_radius_meters ?? 100);
+      setGpsEnforced(config.gps_verification_enabled ?? true);
+      setAntiProxyMode(config.anti_proxy_detection_enabled ?? true);
+    }
+  }, [config]);
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      erpService.updateSystemConfig({
+        attendance_threshold_percentage: threshold,
+        qr_rotation_interval_seconds: rotationInterval,
+        qr_token_expiration_seconds: expirationWindow,
+        gps_geofence_radius_meters: geofenceRadius,
+        gps_verification_enabled: gpsEnforced,
+        anti_proxy_detection_enabled: antiProxyMode,
+      }),
+    onSuccess: () => {
+      toast.success('System parameters saved and synchronized!');
+    },
+    onError: () => {
+      toast.error('Failed to save system configuration');
+    },
+  });
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success('System parameters updated and synchronized across all active nodes!');
+    mutation.mutate();
   };
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900 dark:text-white">System Configuration</h2>
-        <p className="text-sm text-slate-500">Configure institutional attendance rules, cryptographic security parameters, and thresholds</p>
+        <p className="text-sm text-slate-500">Configure institutional attendance rules, cryptographic parameters, and thresholds</p>
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Attendance Rules Card */}
           <Card>
             <CardHeader>
               <h3 className="font-semibold text-lg flex items-center gap-2">
@@ -50,146 +85,91 @@ export default function SystemConfigPage() {
                     className="w-24 px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
                   />
                   <span className="text-sm font-semibold">%</span>
-                  <Badge variant="warning">Standard University Mandate</Badge>
+                  <Badge variant="warning">University Mandate</Badge>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Students falling below this threshold are automatically flagged for examination debarment and receive notification warnings.
-                </p>
               </div>
 
-              <div className="pt-4 border-t">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Consecutive Absence Alert Trigger
+              <div className="pt-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={antiProxyMode}
+                    onChange={(e) => setAntiProxyMode(e.target.checked)}
+                  />
+                  Enable Anti-Proxy Detection & Duplicate Submission Guard
                 </label>
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-200">3 Consecutive Classes</span>
-                <p className="text-[11px] text-slate-400 mt-0.5">Triggers automated mentor notification and counselor check-in.</p>
               </div>
             </CardContent>
           </Card>
 
-          {/* Cryptographic QR Security */}
           <Card>
             <CardHeader>
               <h3 className="font-semibold text-lg flex items-center gap-2">
                 <QrCode className="h-5 w-5 text-primary-600" />
-                Dynamic QR Engine Settings
+                Dynamic QR & Geofence Settings
               </h3>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  QR Auto-Rotation Interval
-                </label>
-                <div className="flex items-center gap-3">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    QR Rotation (sec)
+                  </label>
                   <input
                     type="number"
                     min="10"
                     max="60"
                     value={rotationInterval}
                     onChange={(e) => setRotationInterval(Number(e.target.value))}
-                    className="w-24 px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
                   />
-                  <span className="text-xs text-slate-400">Seconds per token</span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Regenerates a new cryptographic nonce to invalidate captured photos.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Server-side Token Expiration TTL
-                </label>
-                <div className="flex items-center gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Token Expiration (sec)
+                  </label>
                   <input
                     type="number"
                     min="15"
-                    max="90"
+                    max="120"
                     value={expirationWindow}
                     onChange={(e) => setExpirationWindow(Number(e.target.value))}
-                    className="w-24 px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
                   />
-                  <span className="text-xs text-slate-400">Seconds grace buffer</span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* GPS Geofencing Configuration */}
-          <Card>
-            <CardHeader>
-              <h3 className="font-semibold text-lg flex items-center gap-2">
-                <MapPin className="h-5 w-5 text-primary-600" />
-                GPS Geofence Perimeter
-              </h3>
-            </CardHeader>
-            <CardContent className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Classroom Geofence Radius
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-primary-600" />
+                  GPS Geofence Radius (meters)
                 </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="number"
-                    min="20"
-                    max="500"
-                    value={geofenceRadius}
-                    onChange={(e) => setGeofenceRadius(Number(e.target.value))}
-                    className="w-24 px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
-                  />
-                  <span className="text-xs text-slate-400">Meters radius from lecture hall</span>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Uses Haversine formula to verify student is physically present inside the lecture hall.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t">
-                <div>
-                  <span className="text-sm font-semibold block text-slate-800 dark:text-slate-200">Enforce Strict Geofencing</span>
-                  <span className="text-xs text-slate-400">Reject attendance if GPS coordinates fall outside radius</span>
-                </div>
                 <input
-                  type="checkbox"
-                  checked={gpsEnforced}
-                  onChange={(e) => setGpsEnforced(e.target.checked)}
-                  className="h-5 w-5 text-primary-600 rounded"
+                  type="number"
+                  min="25"
+                  max="1000"
+                  value={geofenceRadius}
+                  onChange={(e) => setGeofenceRadius(Number(e.target.value))}
+                  className="w-32 px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold font-mono"
                 />
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Security Guardrails */}
-          <Card>
-            <CardHeader>
-              <h3 className="font-semibold text-lg flex items-center gap-2">
-                <Shield className="h-5 w-5 text-primary-600" />
-                Anti-Proxy Fraud Detection
-              </h3>
-            </CardHeader>
-            <CardContent className="space-y-4 text-xs">
-              <div className="flex items-center justify-between py-2 border-b">
-                <span>Composite DB Unique Constraint</span>
-                <Badge variant="success">Active (Hardware DB Level)</Badge>
-              </div>
-              <div className="flex items-center justify-between py-2 border-b">
-                <span>Single-Use Token Consumption</span>
-                <Badge variant="success">Enabled (Atomic Consume)</Badge>
-              </div>
-              <div className="flex items-center justify-between py-2 border-b">
-                <span>Server-side UTC Time Sync</span>
-                <Badge variant="success">Synchronized</Badge>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span>Immutable Audit Trail</span>
-                <Badge variant="success">Append-Only Active</Badge>
+              <div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={gpsEnforced}
+                    onChange={(e) => setGpsEnforced(e.target.checked)}
+                  />
+                  Enable Classroom GPS Verification Support
+                </label>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        <Button type="submit" className="w-full sm:w-auto" leftIcon={<Save className="h-4 w-4" />}>
-          Save & Apply Configuration
+        <Button type="submit" isLoading={mutation.isPending} leftIcon={<Save className="h-4 w-4" />}>
+          Save System Configuration
         </Button>
       </form>
     </div>
