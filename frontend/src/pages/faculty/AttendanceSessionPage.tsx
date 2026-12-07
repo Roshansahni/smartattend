@@ -247,7 +247,7 @@ export default function AttendanceSessionPage() {
                     Students scan using SmartAttend mobile camera
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Token expires in 30 seconds to prevent proxy forwarding
+                    Classroom QR supports all enrolled students within its 30s validity window (one submission per student per session)
                   </p>
                 </div>
 

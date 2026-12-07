@@ -49,13 +49,15 @@ async def start_course_session(
         AttendanceSession.course_id == course_id,
         AttendanceSession.faculty_id == faculty.id,
         AttendanceSession.is_active == True
-    )
-    existing = (await db.execute(stmt)).scalar_one_or_none()
+    ).order_by(AttendanceSession.created_at.desc())
+    active_sessions = (await db.execute(stmt)).scalars().all()
+    existing = active_sessions[0] if active_sessions else None
 
-    if existing and payload and payload.force_new:
-        existing.is_active = False
-        existing.ended_at = datetime.now(tz=timezone.utc)
-        db.add(existing)
+    if payload and payload.force_new and active_sessions:
+        for old_sess in active_sessions:
+            old_sess.is_active = False
+            old_sess.ended_at = datetime.now(tz=timezone.utc)
+            db.add(old_sess)
         existing = None
 
     if not existing:
@@ -139,8 +141,8 @@ async def end_course_session(
         AttendanceSession.faculty_id == faculty.id,
         AttendanceSession.is_active == True
     )
-    existing = (await db.execute(stmt)).scalar_one_or_none()
-    if existing:
+    active_sessions = (await db.execute(stmt)).scalars().all()
+    for existing in active_sessions:
         existing.is_active = False
         existing.ended_at = datetime.now(tz=timezone.utc)
         db.add(existing)
@@ -152,6 +154,7 @@ async def end_course_session(
             resource_id=str(existing.id),
             ip_address=get_client_ip(request),
         ))
+    if active_sessions:
         await db.commit()
     return {"message": "Session concluded successfully", "is_active": False}
 
@@ -181,8 +184,8 @@ async def get_course_session_status(
         AttendanceSession.course_id == course_id,
         AttendanceSession.faculty_id == faculty.id,
         AttendanceSession.is_active == True
-    )
-    existing = (await db.execute(stmt)).scalar_one_or_none()
+    ).order_by(AttendanceSession.created_at.desc())
+    existing = (await db.execute(stmt)).scalars().first()
     if not existing:
         return {
             "is_active": False,
