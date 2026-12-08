@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Mail, Lock, CalendarCheck } from 'lucide-react';
+import { Mail, Lock, CalendarCheck, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { getBaseUrl } from '@/services/api';
+import { discoverLiveBackend, getBaseUrl } from '@/services/api';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
@@ -18,9 +18,34 @@ const schema = z.object({
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [activeUrl, setActiveUrl] = useState(getBaseUrl());
+
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
   });
+
+  const checkHealth = async (forceRefresh = false) => {
+    setBackendStatus('checking');
+    try {
+      const apiBase = forceRefresh ? await discoverLiveBackend(true) : getBaseUrl();
+      setActiveUrl(apiBase);
+      const healthUrl = apiBase.replace(/\/+$/, '') + '/health';
+      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        setBackendStatus(data?.status === 'healthy' ? 'online' : 'offline');
+      } else {
+        setBackendStatus('offline');
+      }
+    } catch {
+      setBackendStatus('offline');
+    }
+  };
+
+  useEffect(() => {
+    checkHealth(true);
+  }, []);
 
   const onSubmit = async (data: z.infer<typeof schema>) => {
     try {
@@ -32,7 +57,8 @@ export default function LoginPage() {
       if (detail) {
         toast.error(detail);
       } else if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
-        toast.error(`Cannot reach backend at ${getBaseUrl()}. Start SmartAttend or update Backend Endpoint below.`);
+        setBackendStatus('offline');
+        toast.error(`Cannot reach backend at ${getBaseUrl()}. Click Reconnect or ensure Mac service is running.`);
       } else {
         toast.error(err.message || 'Authentication failed');
       }
@@ -61,19 +87,45 @@ export default function LoginPage() {
           <Button type="submit" className="w-full mt-2" isLoading={isSubmitting}>Sign In</Button>
         </form>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700/60 text-center">
+        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700/60 space-y-2 text-center">
+          <div className="flex items-center justify-center gap-2 text-[11px]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                backendStatus === 'online'
+                  ? 'bg-green-500'
+                  : backendStatus === 'checking'
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-red-500'
+              }`}
+            />
+            <span className="text-slate-500">
+              {backendStatus === 'online'
+                ? 'Live Backend Connected'
+                : backendStatus === 'checking'
+                ? 'Connecting to live backend...'
+                : 'Backend Unreachable'}
+            </span>
+            <button
+              type="button"
+              onClick={() => checkHealth(true)}
+              className="text-primary-600 hover:underline inline-flex items-center gap-1 font-medium"
+            >
+              <RefreshCw className="h-3 w-3" /> Sync
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
-              const current = localStorage.getItem('smartattend_custom_api') || '';
-              const newUrl = window.prompt('Configure Backend API Endpoint (e.g. https://...trycloudflare.com/api/v1 or /api/v1):', current);
+              const current = localStorage.getItem('smartattend_custom_api') || activeUrl;
+              const newUrl = window.prompt('Configure Backend API Endpoint (leave empty to use auto-discovery):', current);
               if (newUrl !== null) {
                 if (newUrl.trim()) {
                   localStorage.setItem('smartattend_custom_api', newUrl.trim());
                   toast.success('Updated Backend API URL');
                 } else {
                   localStorage.removeItem('smartattend_custom_api');
-                  toast.success('Reset to default API URL');
+                  toast.success('Reset to auto-discovery');
                 }
                 window.location.reload();
               }

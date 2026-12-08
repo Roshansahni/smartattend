@@ -1,13 +1,20 @@
 import axios from 'axios';
 
-export const LIVE_TUNNEL_API = 'https://wet-produced-calculations-karaoke.trycloudflare.com/api/v1';
+export const BACKEND_REGISTRY_URL =
+  'https://gist.githubusercontent.com/Roshansahni/436f9921a92a8925e6432d97c4b8eb5a/raw/smartattend-backend.json';
+
+let discoveredApiUrl: string | null = null;
+let discoveryPromise: Promise<string> | null = null;
 
 export function getBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('smartattend_custom_api');
     if (custom) return custom;
     if (window.location.hostname.includes('github.io')) {
-      return LIVE_TUNNEL_API;
+      if (discoveredApiUrl) return discoveredApiUrl;
+      const cached = localStorage.getItem('smartattend_discovered_api');
+      if (cached) return cached;
+      return 'http://localhost:8000/api/v1';
     }
   }
   if (import.meta.env.VITE_API_BASE_URL && !import.meta.env.VITE_API_BASE_URL.startsWith('/')) {
@@ -16,13 +23,60 @@ export function getBaseUrl(): string {
   return '/api/v1';
 }
 
+export async function discoverLiveBackend(force = false): Promise<string> {
+  if (typeof window === 'undefined') return getBaseUrl();
+
+  const custom = localStorage.getItem('smartattend_custom_api');
+  if (custom) return custom;
+
+  if (!window.location.hostname.includes('github.io')) {
+    return getBaseUrl();
+  }
+
+  if (discoveredApiUrl && !force) {
+    return discoveredApiUrl;
+  }
+
+  if (discoveryPromise && !force) {
+    return discoveryPromise;
+  }
+
+  discoveryPromise = (async (): Promise<string> => {
+    try {
+      const res = await fetch(`${BACKEND_REGISTRY_URL}?cb=${Date.now()}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.api_url && typeof json.api_url === 'string') {
+          const resolved = json.api_url.trim().replace(/\/+$/, '');
+          discoveredApiUrl = resolved;
+          localStorage.setItem('smartattend_discovered_api', resolved);
+          return resolved;
+        }
+      }
+    } catch {
+      // Fall back to cached or local URL if offline
+    } finally {
+      discoveryPromise = null;
+    }
+    return getBaseUrl();
+  })();
+
+  return discoveryPromise!;
+}
+
 export const api = axios.create({
   baseURL: getBaseUrl(),
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
 });
 
-api.interceptors.request.use((config) => {
+api.interceptors.request.use(async (config) => {
+  if (typeof window !== 'undefined' && window.location.hostname.includes('github.io') && !discoveredApiUrl) {
+    await discoverLiveBackend();
+  }
   config.baseURL = getBaseUrl();
   const token = localStorage.getItem('access_token');
   if (token) {
@@ -35,7 +89,26 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original._retry && !original.url?.includes('/auth/login')) {
+
+    // Auto-recover if tunnel rotated while tab was open
+    if (
+      original &&
+      !original._tunnelRetried &&
+      (!error.response || error.code === 'ERR_NETWORK') &&
+      typeof window !== 'undefined' &&
+      window.location.hostname.includes('github.io') &&
+      !localStorage.getItem('smartattend_custom_api')
+    ) {
+      original._tunnelRetried = true;
+      const prevUrl = getBaseUrl();
+      const freshUrl = await discoverLiveBackend(true);
+      if (freshUrl && freshUrl !== prevUrl) {
+        original.baseURL = freshUrl;
+        return api(original);
+      }
+    }
+
+    if (error.response?.status === 401 && original && !original._retry && !original.url?.includes('/auth/login')) {
       original._retry = true;
       const rf = localStorage.getItem('refresh_token');
       if (rf) {
@@ -46,14 +119,18 @@ api.interceptors.response.use(
           return api(original);
         } catch {
           const customApi = localStorage.getItem('smartattend_custom_api');
+          const discApi = localStorage.getItem('smartattend_discovered_api');
           localStorage.clear();
           if (customApi) localStorage.setItem('smartattend_custom_api', customApi);
+          if (discApi) localStorage.setItem('smartattend_discovered_api', discApi);
           window.location.hash = '#/login';
         }
       } else {
         const customApi = localStorage.getItem('smartattend_custom_api');
+        const discApi = localStorage.getItem('smartattend_discovered_api');
         localStorage.clear();
         if (customApi) localStorage.setItem('smartattend_custom_api', customApi);
+        if (discApi) localStorage.setItem('smartattend_discovered_api', discApi);
         window.location.hash = '#/login';
       }
     }

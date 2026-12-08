@@ -24,6 +24,7 @@ app.add_middleware(
 )
 
 @app.get("/health", tags=["Health"])
+@app.get("/api/v1/health", tags=["Health"])
 async def health():
     return {"status": "healthy", "service": "SmartAttend Backend", "version": "1.0.0"}
 
