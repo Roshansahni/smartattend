@@ -244,7 +244,7 @@ export async function discoverLiveBackend(force = false): Promise<string> {
     }
 
     const cached = localStorage.getItem('smartattend_discovered_api');
-    if (isValidBackendUrl(cached)) {
+    if (candidateSet.size === 0 && isValidBackendUrl(cached)) {
       candidateSet.add(cached.trim().replace(/\/+$/, ''));
     }
 

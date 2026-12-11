@@ -11,19 +11,16 @@ BACKEND_LOG="/tmp/smartattend_backend.log"
 FRONTEND_LOG="/tmp/smartattend_frontend.log"
 CF_LOG="/tmp/smartattend_cf.log"
 LHR_LOG="/tmp/smartattend_lhr.log"
-PINGGY_LOG="/tmp/smartattend_pinggy.log"
 PUBLISH_LOG="/tmp/smartattend_publish.log"
 
 BACKEND_PID=""
 FRONTEND_PID=""
 CF_PID=""
 LHR_PID=""
-PINGGY_PID=""
 
 LAST_PUBLISHED_SIG=""
 CF_FAILS=0
 LHR_FAILS=0
-PINGGY_FAILS=0
 CHECK_TICK=0
 
 cleanup_ports() {
@@ -57,7 +54,7 @@ kill_pid_safe() {
 
 start_cf() {
   kill_pid_safe "$CF_PID"
-  pkill -f "cloudflared tunnel --protocol http2 --url http://127.0.0.1:8000" 2>/dev/null || true
+  pkill -f "cloudflared tunnel" 2>/dev/null || true
   rm -f "$CF_LOG"
   CF_FAILS=0
   /opt/homebrew/bin/cloudflared tunnel --protocol http2 --url http://127.0.0.1:8000 > "$CF_LOG" 2>&1 &
@@ -79,21 +76,6 @@ start_lhr() {
   LHR_PID=$!
 }
 
-start_pinggy() {
-  kill_pid_safe "$PINGGY_PID"
-  pkill -f "a.pinggy.io" 2>/dev/null || true
-  rm -f "$PINGGY_LOG"
-  PINGGY_FAILS=0
-  ssh -n -T \
-    -o StrictHostKeyChecking=no \
-    -o UserKnownHostsFile=/dev/null \
-    -o ExitOnForwardFailure=yes \
-    -o ServerAliveInterval=15 \
-    -o ServerAliveCountMax=3 \
-    -p 443 -R0:127.0.0.1:8000 a.pinggy.io > "$PINGGY_LOG" 2>&1 &
-  PINGGY_PID=$!
-}
-
 extract_cf_url() {
   if grep -q 'Registered tunnel connection' "$CF_LOG" 2>/dev/null; then
     grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$CF_LOG" 2>/dev/null | grep -v '^https://api\.trycloudflare\.com$' | tail -n 1
@@ -102,10 +84,6 @@ extract_cf_url() {
 
 extract_lhr_url() {
   grep -oE 'https://[a-zA-Z0-9.-]*\.lhr\.life' "$LHR_LOG" 2>/dev/null | tail -n 1
-}
-
-extract_pinggy_url() {
-  grep -oE 'https://[a-zA-Z0-9.-]*\.pinggy-free\.link' "$PINGGY_LOG" 2>/dev/null | tail -n 1
 }
 
 wait_for_dns() {
@@ -126,21 +104,20 @@ wait_for_dns() {
 
 publish_endpoints() {
   local lhr_url="$1"
-  local pinggy_url="$2"
-  local cf_url="$3"
-  local sig="${lhr_url}|${pinggy_url}|${cf_url}"
-  if [ -z "${lhr_url}${pinggy_url}${cf_url}" ]; then
+  local cf_url="$2"
+  local sig="${lhr_url}|${cf_url}"
+  if [ -z "${lhr_url}${cf_url}" ]; then
     return 1
   fi
 
   local ts
   ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-  /opt/homebrew/bin/python3 - "$lhr_url" "$pinggy_url" "$cf_url" "$ts" "$GIST_JSON" <<'PYEOF'
+  /opt/homebrew/bin/python3 - "$lhr_url" "$cf_url" "$ts" "$GIST_JSON" <<'PYEOF'
 import json, sys
 
-raw_urls = [u.strip().rstrip("/") for u in sys.argv[1:4] if u.strip()]
-ts, out_path = sys.argv[4], sys.argv[5]
+raw_urls = [u.strip().rstrip("/") for u in sys.argv[1:3] if u.strip()]
+ts, out_path = sys.argv[3], sys.argv[4]
 api_urls = [f"{u}/api/v1" for u in raw_urls]
 payload = {
     "api_url": api_urls[0] if api_urls else "",
@@ -192,7 +169,7 @@ PYEOF
     sleep 2
   done
 
-  echo "[$ts] Published (gist=$gist_ok pages=$pages_ok) lhr=${lhr_url:-none} pinggy=${pinggy_url:-none} cf=${cf_url:-none}" >> "$PUBLISH_LOG"
+  echo "[$ts] Published (gist=$gist_ok pages=$pages_ok) lhr=${lhr_url:-none} cf=${cf_url:-none}" >> "$PUBLISH_LOG"
   if [ "$gist_ok" -eq 1 ] || [ "$pages_ok" -eq 1 ]; then
     LAST_PUBLISHED_SIG="$sig"
     return 0
@@ -206,7 +183,6 @@ start_backend
 start_frontend
 sleep 2
 start_lhr
-start_pinggy
 start_cf
 
 # Wait up to 25s for initial tunnel URLs to come up
@@ -214,9 +190,8 @@ boot_wait=0
 LAST_CF_FOR_DNS=""
 while [ $boot_wait -lt 25 ]; do
   cur_lhr=$(extract_lhr_url)
-  cur_pinggy=$(extract_pinggy_url)
   cur_cf=$(extract_cf_url)
-  if [ -n "$cur_lhr" ] && [ -n "$cur_pinggy" ] && [ -n "$cur_cf" ]; then
+  if [ -n "$cur_lhr" ] && [ -n "$cur_cf" ]; then
     break
   fi
   sleep 1
@@ -228,7 +203,7 @@ if [ -n "$cur_cf" ]; then
   wait_for_dns "$cur_cf"
   LAST_CF_FOR_DNS="$cur_cf"
 fi
-publish_endpoints "$(extract_lhr_url)" "$(extract_pinggy_url)" "$cur_cf"
+publish_endpoints "$(extract_lhr_url)" "$cur_cf"
 
 while true; do
   sleep 10
@@ -250,10 +225,6 @@ while true; do
 
   if ! kill -0 "$LHR_PID" 2>/dev/null || grep -qE "Permission denied|closed by remote host|Connect failed" "$LHR_LOG" 2>/dev/null; then
     start_lhr
-  fi
-
-  if ! kill -0 "$PINGGY_PID" 2>/dev/null || grep -qE "Permission denied|closed by remote host|Connect failed" "$PINGGY_LOG" 2>/dev/null; then
-    start_pinggy
   fi
 
   # Active end-to-end probe every 60s
@@ -279,30 +250,19 @@ while true; do
             if [ $LHR_FAILS -ge 3 ]; then start_lhr; fi
           fi
         fi
-
-        cur_pinggy=$(extract_pinggy_url)
-        if [ -n "$cur_pinggy" ]; then
-          if curl -sf --max-time 8 "${cur_pinggy}/api/v1/health" >/dev/null 2>&1; then
-            PINGGY_FAILS=0
-          else
-            PINGGY_FAILS=$((PINGGY_FAILS + 1))
-            if [ $PINGGY_FAILS -ge 3 ]; then start_pinggy; fi
-          fi
-        fi
       fi
     fi
   fi
 
   cur_lhr=$(extract_lhr_url)
-  cur_pinggy=$(extract_pinggy_url)
   cur_cf=$(extract_cf_url)
-  cur_sig="${cur_lhr}|${cur_pinggy}|${cur_cf}"
+  cur_sig="${cur_lhr}|${cur_cf}"
 
-  if [ -n "${cur_lhr}${cur_pinggy}${cur_cf}" ] && [ "$cur_sig" != "$LAST_PUBLISHED_SIG" ]; then
+  if [ -n "${cur_lhr}${cur_cf}" ] && [ "$cur_sig" != "$LAST_PUBLISHED_SIG" ]; then
     if [ -n "$cur_cf" ] && [ "$cur_cf" != "$LAST_CF_FOR_DNS" ]; then
       wait_for_dns "$cur_cf"
       LAST_CF_FOR_DNS="$cur_cf"
     fi
-    publish_endpoints "$cur_lhr" "$cur_pinggy" "$cur_cf"
+    publish_endpoints "$cur_lhr" "$cur_cf"
   fi
 done
