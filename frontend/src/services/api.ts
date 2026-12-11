@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+export const GIST_ID = '436f9921a92a8925e6432d97c4b8eb5a';
 export const BACKEND_REGISTRY_URL =
-  'https://gist.githubusercontent.com/Roshansahni/436f9921a92a8925e6432d97c4b8eb5a/raw/smartattend-backend.json';
+  `https://gist.githubusercontent.com/Roshansahni/${GIST_ID}/raw/smartattend-backend.json`;
+export const BACKEND_GIST_API_URL =
+  `https://api.github.com/gists/${GIST_ID}`;
 
 let discoveredApiUrl: string | null = null;
 let discoveryPromise: Promise<string> | null = null;
@@ -42,6 +45,29 @@ export async function discoverLiveBackend(force = false): Promise<string> {
   }
 
   discoveryPromise = (async (): Promise<string> => {
+    try {
+      // 1. Prefer GitHub Gist REST API (never serves Fastly stale raw cache)
+      const apiRes = await fetch(BACKEND_GIST_API_URL, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      });
+      if (apiRes.ok) {
+        const gistObj = await apiRes.json();
+        const rawContent = gistObj?.files?.['smartattend-backend.json']?.content;
+        if (rawContent) {
+          const parsed = JSON.parse(rawContent);
+          if (parsed?.api_url && typeof parsed.api_url === 'string') {
+            const resolved = parsed.api_url.trim().replace(/\/+$/, '');
+            discoveredApiUrl = resolved;
+            localStorage.setItem('smartattend_discovered_api', resolved);
+            return resolved;
+          }
+        }
+      }
+    } catch {
+      // Fall through to raw URL fallback
+    }
+
     try {
       const res = await fetch(`${BACKEND_REGISTRY_URL}?cb=${Date.now()}`, {
         cache: 'no-store',
