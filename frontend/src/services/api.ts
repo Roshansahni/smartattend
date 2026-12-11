@@ -9,6 +9,19 @@ export const BACKEND_GIST_API_URL =
 let discoveredApiUrl: string | null = null;
 let discoveryPromise: Promise<string> | null = null;
 
+export async function fetchWithTimeout(url: string, timeoutMs = 4500): Promise<Response> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, {
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined,
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export function getBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('smartattend_custom_api');
@@ -16,7 +29,7 @@ export function getBaseUrl(): string {
     if (window.location.hostname.includes('github.io')) {
       if (discoveredApiUrl) return discoveredApiUrl;
       const cached = localStorage.getItem('smartattend_discovered_api');
-      if (cached) return cached;
+      if (cached && !cached.includes('api.trycloudflare.com')) return cached;
       return 'http://localhost:8000/api/v1';
     }
   }
@@ -46,17 +59,13 @@ export async function discoverLiveBackend(force = false): Promise<string> {
 
   discoveryPromise = (async (): Promise<string> => {
     try {
-      // 1. Prefer GitHub Gist REST API (never serves Fastly stale raw cache)
-      const apiRes = await fetch(BACKEND_GIST_API_URL, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(4500),
-      });
+      const apiRes = await fetchWithTimeout(BACKEND_GIST_API_URL, 4500);
       if (apiRes.ok) {
         const gistObj = await apiRes.json();
         const rawContent = gistObj?.files?.['smartattend-backend.json']?.content;
         if (rawContent) {
           const parsed = JSON.parse(rawContent);
-          if (parsed?.api_url && typeof parsed.api_url === 'string') {
+          if (parsed?.api_url && typeof parsed.api_url === 'string' && !parsed.api_url.includes('api.trycloudflare.com')) {
             const resolved = parsed.api_url.trim().replace(/\/+$/, '');
             discoveredApiUrl = resolved;
             localStorage.setItem('smartattend_discovered_api', resolved);
@@ -69,13 +78,10 @@ export async function discoverLiveBackend(force = false): Promise<string> {
     }
 
     try {
-      const res = await fetch(`${BACKEND_REGISTRY_URL}?cb=${Date.now()}`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(4500),
-      });
+      const res = await fetchWithTimeout(`${BACKEND_REGISTRY_URL}?cb=${Date.now()}`, 4500);
       if (res.ok) {
         const json = await res.json();
-        if (json?.api_url && typeof json.api_url === 'string') {
+        if (json?.api_url && typeof json.api_url === 'string' && !json.api_url.includes('api.trycloudflare.com')) {
           const resolved = json.api_url.trim().replace(/\/+$/, '');
           discoveredApiUrl = resolved;
           localStorage.setItem('smartattend_discovered_api', resolved);
@@ -116,7 +122,6 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config;
 
-    // Auto-recover if tunnel rotated while tab was open
     if (
       original &&
       !original._tunnelRetried &&

@@ -6,11 +6,11 @@ import {
   LayoutDashboard, QrCode, ClipboardList, Calendar, Clock,
   FileText, Bell, User, CheckSquare, BarChart3, Users,
   GraduationCap, Building2, Sliders, ShieldAlert, Sun, Moon, LogOut,
-  HelpCircle, Globe
+  HelpCircle, Globe, X
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export default function Sidebar() {
+export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { role, user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
@@ -66,14 +66,26 @@ export default function Sidebar() {
   return (
     <div className="w-64 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 flex flex-col h-full shrink-0">
       {/* Brand Header */}
-      <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center gap-3">
-        <div className="h-9 w-9 bg-primary-600 rounded-xl flex items-center justify-center text-white shadow-sm">
-          <QrCode className="h-5 w-5" />
+      <div className="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 bg-primary-600 rounded-xl flex items-center justify-center text-white shadow-sm">
+            <QrCode className="h-5 w-5" />
+          </div>
+          <div>
+            <span className="font-bold text-slate-900 dark:text-white text-base block leading-none">SmartAttend</span>
+            <span className="text-[10px] text-primary-600 font-semibold uppercase tracking-wider mt-1 block">University ERP</span>
+          </div>
         </div>
-        <div>
-          <span className="font-bold text-slate-900 dark:text-white text-base block leading-none">SmartAttend</span>
-          <span className="text-[10px] text-primary-600 font-semibold uppercase tracking-wider mt-1 block">University ERP</span>
-        </div>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={onNavigate}
+            className="md:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
+            aria-label="Close menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Navigation Links */}
@@ -82,6 +94,7 @@ export default function Sidebar() {
           <NavLink
             key={item.to}
             to={item.to}
+            onClick={onNavigate}
             className={({ isActive }) => cn(
               'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold transition-all',
               isActive

@@ -77,8 +77,8 @@ start_tunnel() {
   local retries=0
   local tunnel_url=""
   while [ $retries -lt 30 ]; do
-    tunnel_url=$(grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | tail -n 1)
-    if [ -n "$tunnel_url" ]; then
+    tunnel_url=$(grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | grep -v '^https://api\.trycloudflare\.com$' | tail -n 1)
+    if [ -n "$tunnel_url" ] && grep -q 'Registered tunnel connection' "$TUNNEL_LOG" 2>/dev/null; then
       CURRENT_TUNNEL_URL="$tunnel_url"
       local host="${tunnel_url#https://}"
       # Poll Cloudflare 1.1.1.1 until DNS record exists, then wait 10s so ISP resolvers don't cache NXDOMAIN
@@ -131,7 +131,7 @@ while true; do
     continue
   fi
 
-  latest_url=$(grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | tail -n 1)
+  latest_url=$(grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | grep -v '^https://api\.trycloudflare\.com$' | tail -n 1)
   if [ -n "$latest_url" ] && [ "$latest_url" != "$LAST_PUBLISHED_URL" ]; then
     CURRENT_TUNNEL_URL="$latest_url"
     publish_tunnel_url "$latest_url"

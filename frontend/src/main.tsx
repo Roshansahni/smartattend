@@ -11,19 +11,20 @@ import './index.css';
 
 const queryClient = new QueryClient();
 
-discoverLiveBackend().finally(() => {
-  ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
-      <HashRouter>
-        <QueryClientProvider client={queryClient}>
-          <ThemeProvider>
-            <AuthProvider>
-              <App />
-              <Toaster position="top-right" />
-            </AuthProvider>
-          </ThemeProvider>
-        </QueryClientProvider>
-      </HashRouter>
-    </React.StrictMode>
-  );
-});
+// Kick off backend URL discovery in background so UI renders immediately on mobile
+discoverLiveBackend().catch(() => {});
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <HashRouter>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <AuthProvider>
+            <App />
+            <Toaster position="top-right" />
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </HashRouter>
+  </React.StrictMode>
+);

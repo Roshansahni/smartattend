@@ -6,7 +6,7 @@ import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { Mail, Lock, CalendarCheck, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { discoverLiveBackend, getBaseUrl } from '@/services/api';
+import { discoverLiveBackend, fetchWithTimeout, getBaseUrl } from '@/services/api';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
@@ -31,7 +31,7 @@ export default function LoginPage() {
       const apiBase = forceRefresh ? await discoverLiveBackend(true) : getBaseUrl();
       setActiveUrl(apiBase);
       const healthUrl = apiBase.replace(/\/+$/, '') + '/health';
-      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) });
+      const res = await fetchWithTimeout(healthUrl, 5000);
       if (res.ok) {
         const data = await res.json().catch(() => null);
         setBackendStatus(data?.status === 'healthy' ? 'online' : 'offline');
