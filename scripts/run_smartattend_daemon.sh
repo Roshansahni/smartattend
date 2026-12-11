@@ -19,6 +19,8 @@ CF_PID=""
 LHR_PID=""
 
 LAST_PUBLISHED_SIG=""
+LAST_PAGES_CF=""
+LAST_PAGES_TS=0
 CF_FAILS=0
 LHR_FAILS=0
 CHECK_TICK=0
@@ -103,17 +105,18 @@ wait_for_dns() {
 }
 
 publish_endpoints() {
-  local lhr_url="$1"
-  local cf_url="$2"
-  local sig="${lhr_url}|${cf_url}"
-  if [ -z "${lhr_url}${cf_url}" ]; then
+  local cf_url="$1"
+  local lhr_url="$2"
+  local sig="${cf_url}|${lhr_url}"
+  if [ -z "${cf_url}${lhr_url}" ]; then
     return 1
   fi
 
-  local ts
+  local ts now_epoch
   ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  now_epoch=$(date +%s)
 
-  /opt/homebrew/bin/python3 - "$lhr_url" "$cf_url" "$ts" "$GIST_JSON" <<'PYEOF'
+  /opt/homebrew/bin/python3 - "$cf_url" "$lhr_url" "$ts" "$GIST_JSON" <<'PYEOF'
 import json, sys
 
 raw_urls = [u.strip().rstrip("/") for u in sys.argv[1:3] if u.strip()]
@@ -141,35 +144,47 @@ PYEOF
     sleep 2
   done
 
-  local b64
-  b64=$(base64 < "$GIST_JSON" | tr -d '\n')
-  attempt=0
-  while [ $attempt -lt 3 ]; do
-    local sha
-    sha=$(/opt/homebrew/bin/gh api "repos/${REPO}/contents/backend.json?ref=gh-pages" --jq '.sha // empty' 2>/dev/null || true)
-    if [ -n "$sha" ] && [ "$sha" != "null" ]; then
-      if /opt/homebrew/bin/gh api -X PUT "repos/${REPO}/contents/backend.json" \
-        -f message="chore: update live backend endpoints (${ts})" \
-        -f branch="gh-pages" \
-        -f content="$b64" \
-        -f sha="$sha" >/dev/null 2>> "$PUBLISH_LOG"; then
-        pages_ok=1
-        break
-      fi
-    else
-      if /opt/homebrew/bin/gh api -X PUT "repos/${REPO}/contents/backend.json" \
-        -f message="chore: publish live backend endpoints (${ts})" \
-        -f branch="gh-pages" \
-        -f content="$b64" >/dev/null 2>> "$PUBLISH_LOG"; then
-        pages_ok=1
-        break
-      fi
-    fi
-    attempt=$((attempt + 1))
-    sleep 2
-  done
+  # Throttle gh-pages commits so rapid lhr rotations don't spam GitHub Pages rebuilds
+  local should_push_pages=0
+  if [ "$cf_url" != "$LAST_PAGES_CF" ] || [ $((now_epoch - LAST_PAGES_TS)) -ge 600 ]; then
+    should_push_pages=1
+  fi
 
-  echo "[$ts] Published (gist=$gist_ok pages=$pages_ok) lhr=${lhr_url:-none} cf=${cf_url:-none}" >> "$PUBLISH_LOG"
+  if [ "$should_push_pages" -eq 1 ]; then
+    local b64
+    b64=$(base64 < "$GIST_JSON" | tr -d '\n')
+    attempt=0
+    while [ $attempt -lt 3 ]; do
+      local sha
+      sha=$(/opt/homebrew/bin/gh api "repos/${REPO}/contents/backend.json?ref=gh-pages" --jq '.sha // empty' 2>/dev/null || true)
+      if [ -n "$sha" ] && [ "$sha" != "null" ]; then
+        if /opt/homebrew/bin/gh api -X PUT "repos/${REPO}/contents/backend.json" \
+          -f message="chore: update live backend endpoints (${ts})" \
+          -f branch="gh-pages" \
+          -f content="$b64" \
+          -f sha="$sha" >/dev/null 2>> "$PUBLISH_LOG"; then
+          pages_ok=1
+          break
+        fi
+      else
+        if /opt/homebrew/bin/gh api -X PUT "repos/${REPO}/contents/backend.json" \
+          -f message="chore: publish live backend endpoints (${ts})" \
+          -f branch="gh-pages" \
+          -f content="$b64" >/dev/null 2>> "$PUBLISH_LOG"; then
+          pages_ok=1
+          break
+        fi
+      fi
+      attempt=$((attempt + 1))
+      sleep 2
+    done
+    if [ "$pages_ok" -eq 1 ]; then
+      LAST_PAGES_CF="$cf_url"
+      LAST_PAGES_TS="$now_epoch"
+    fi
+  fi
+
+  echo "[$ts] Published (gist=$gist_ok pages=$pages_ok) cf=${cf_url:-none} lhr=${lhr_url:-none}" >> "$PUBLISH_LOG"
   if [ "$gist_ok" -eq 1 ] || [ "$pages_ok" -eq 1 ]; then
     LAST_PUBLISHED_SIG="$sig"
     return 0
@@ -203,7 +218,7 @@ if [ -n "$cur_cf" ]; then
   wait_for_dns "$cur_cf"
   LAST_CF_FOR_DNS="$cur_cf"
 fi
-publish_endpoints "$(extract_lhr_url)" "$cur_cf"
+publish_endpoints "$cur_cf" "$(extract_lhr_url)"
 
 while true; do
   sleep 10
@@ -254,15 +269,15 @@ while true; do
     fi
   fi
 
-  cur_lhr=$(extract_lhr_url)
   cur_cf=$(extract_cf_url)
-  cur_sig="${cur_lhr}|${cur_cf}"
+  cur_lhr=$(extract_lhr_url)
+  cur_sig="${cur_cf}|${cur_lhr}"
 
-  if [ -n "${cur_lhr}${cur_cf}" ] && [ "$cur_sig" != "$LAST_PUBLISHED_SIG" ]; then
+  if [ -n "${cur_cf}${cur_lhr}" ] && [ "$cur_sig" != "$LAST_PUBLISHED_SIG" ]; then
     if [ -n "$cur_cf" ] && [ "$cur_cf" != "$LAST_CF_FOR_DNS" ]; then
       wait_for_dns "$cur_cf"
       LAST_CF_FOR_DNS="$cur_cf"
     fi
-    publish_endpoints "$cur_lhr" "$cur_cf"
+    publish_endpoints "$cur_cf" "$cur_lhr"
   fi
 done
