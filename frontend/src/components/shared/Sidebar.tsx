@@ -31,6 +31,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/faculty/session/bc8844a8-25a0-42e8-ad27-153ed7a89676', icon: QrCode, label: 'Generate Dynamic QR' },
     { to: '/faculty/manual', icon: CheckSquare, label: 'Manual Attendance' },
     { to: '/faculty/leaves', icon: FileText, label: 'Leave Approvals' },
+    { to: '/faculty/disputes', icon: HelpCircle, label: 'Dispute Requests' },
     { to: '/faculty/reports', icon: BarChart3, label: 'Attendance Reports' },
     { to: '/faculty/profile', icon: User, label: 'My Profile' },
   ];
@@ -40,7 +41,10 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/admin/students', icon: GraduationCap, label: 'Student Directory' },
     { to: '/admin/faculty', icon: Users, label: 'Faculty Directory' },
     { to: '/admin/departments', icon: Building2, label: 'Departments' },
+    { to: '/admin/courses', icon: ClipboardList, label: 'Courses' },
     { to: '/admin/timetable', icon: Clock, label: 'Timetable Scheduling' },
+    { to: '/admin/leaves', icon: FileText, label: 'Leave Management' },
+    { to: '/admin/disputes', icon: HelpCircle, label: 'Dispute Resolution' },
     { to: '/admin/config', icon: Sliders, label: 'System Configuration' },
     { to: '/admin/audit', icon: ShieldAlert, label: 'Security Audit Logs' },
   ];

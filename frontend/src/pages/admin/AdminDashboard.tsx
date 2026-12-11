@@ -55,6 +55,7 @@ export default function AdminDashboard() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-primary-100/40 dark:bg-primary-950/40 text-xs text-primary-800 dark:text-primary-300">
               <tr>
@@ -83,6 +84,7 @@ export default function AdminDashboard() {
               ))}
             </tbody>
           </table>
+          </div>
         </CardContent>
       </Card>
 

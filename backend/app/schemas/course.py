@@ -64,6 +64,7 @@ class CourseResponse(BaseModel):
     semester: int
     is_active: bool
     created_at: datetime
+    enrolled_count: int = 0
     department: "DepartmentBasicInfo"
 
 

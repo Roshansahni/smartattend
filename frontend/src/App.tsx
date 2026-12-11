@@ -21,6 +21,7 @@ import FacultyDashboard from './pages/faculty/FacultyDashboard';
 import AttendanceSessionPage from './pages/faculty/AttendanceSessionPage';
 import ManualAttendancePage from './pages/faculty/ManualAttendancePage';
 import LeaveApprovalPage from './pages/faculty/LeaveApprovalPage';
+import DisputeReviewPage from './pages/faculty/DisputeReviewPage';
 import FacultyReportsPage from './pages/faculty/FacultyReportsPage';
 
 // Admin & Super Admin Pages
@@ -28,6 +29,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import StudentsPage from './pages/admin/StudentsPage';
 import FacultyPage from './pages/admin/FacultyPage';
 import DepartmentPage from './pages/admin/DepartmentPage';
+import CoursesPage from './pages/admin/CoursesPage';
 import TimetableManagementPage from './pages/admin/TimetableManagementPage';
 import SystemConfigPage from './pages/admin/SystemConfigPage';
 import AuditLogsPage from './pages/admin/AuditLogsPage';
@@ -75,6 +77,7 @@ export default function App() {
         <Route path="session/:sessionId" element={<AttendanceSessionPage />} />
         <Route path="manual" element={<ManualAttendancePage />} />
         <Route path="leaves" element={<LeaveApprovalPage />} />
+        <Route path="disputes" element={<DisputeReviewPage />} />
         <Route path="reports" element={<FacultyReportsPage />} />
         <Route path="profile" element={<StudentProfilePage />} />
       </Route>
@@ -85,7 +88,10 @@ export default function App() {
         <Route path="students" element={<StudentsPage />} />
         <Route path="faculty" element={<FacultyPage />} />
         <Route path="departments" element={<DepartmentPage />} />
+        <Route path="courses" element={<CoursesPage />} />
         <Route path="timetable" element={<TimetableManagementPage />} />
+        <Route path="leaves" element={<LeaveApprovalPage />} />
+        <Route path="disputes" element={<DisputeReviewPage />} />
         <Route path="config" element={<SystemConfigPage />} />
         <Route path="audit" element={<AuditLogsPage />} />
       </Route>

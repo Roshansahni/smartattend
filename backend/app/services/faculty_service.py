@@ -47,7 +47,12 @@ async def create_faculty(data: FacultyCreate, db: AsyncSession) -> FacultyProfil
     )
     db.add(faculty)
     await db.flush()
-    return faculty
+    loaded = await db.execute(
+        select(FacultyProfile)
+        .where(FacultyProfile.id == faculty.id)
+        .options(joinedload(FacultyProfile.user), joinedload(FacultyProfile.department))
+    )
+    return loaded.scalar_one()
 
 async def list_faculty(db: AsyncSession, page: int = 1, page_size: int = 20):
     stmt = select(FacultyProfile).options(joinedload(FacultyProfile.user), joinedload(FacultyProfile.department))

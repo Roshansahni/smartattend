@@ -35,3 +35,23 @@ async def bulk_import(file: UploadFile = File(...), db: AsyncSession = Depends(g
     records = parse_students_csv(content)
     # Process batch in service
     return MessageResponse(message=f"Successfully imported {len(records)} students")
+
+
+@router.patch("/{student_id}/status", response_model=MessageResponse, dependencies=[Depends(admin_only)])
+async def toggle_student_status(student_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import select
+    from fastapi import HTTPException
+    from app.models.student import Student
+    from app.models.user import User
+
+    student = (await db.execute(select(Student).where(Student.id == student_id))).scalar_one_or_none()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    student.is_active = not student.is_active
+    db.add(student)
+    user = (await db.execute(select(User).where(User.id == student.user_id))).scalar_one_or_none()
+    if user:
+        user.is_active = student.is_active
+        db.add(user)
+    await db.flush()
+    return MessageResponse(message=f"Student {'activated' if student.is_active else 'deactivated'} cleanly")

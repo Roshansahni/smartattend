@@ -6,4 +6,15 @@ export const courseService = {
     const { data } = await api.get<Course[]>('/courses');
     return data;
   },
+  async createCourse(payload: {
+    code: string;
+    name: string;
+    description?: string;
+    department_id: string;
+    credit_hours: number;
+    semester: number;
+  }): Promise<Course> {
+    const { data } = await api.post<Course>('/courses', payload);
+    return data;
+  },
 };

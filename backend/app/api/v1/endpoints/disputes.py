@@ -110,8 +110,11 @@ async def get_pending_disputes(
 async def resolve_dispute(
     dispute_id: uuid.UUID,
     data: DisputeResolveRequest,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.models.audit import AuditLog
+
     dispute = (await db.execute(select(AttendanceDispute).where(AttendanceDispute.id == dispute_id))).scalar_one_or_none()
     if not dispute:
         raise HTTPException(status_code=404, detail="Dispute request not found")
@@ -121,5 +124,13 @@ async def resolve_dispute(
     dispute.faculty_response = data.response
     dispute.resolved_at = datetime.now(tz=timezone.utc)
     db.add(dispute)
+    db.add(AuditLog(
+        id=uuid.uuid4(),
+        user_id=current_user.id,
+        action="DISPUTE_" + new_status.upper(),
+        resource_type="attendance_dispute",
+        resource_id=str(dispute.id),
+        new_value={"status": new_status, "response": data.response},
+    ))
     await db.flush()
     return {"message": f"Dispute marked as {new_status}"}

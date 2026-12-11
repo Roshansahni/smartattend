@@ -54,22 +54,46 @@ async def create_student(data: StudentCreate, db: AsyncSession) -> Student:
     )
     db.add(student)
     await db.flush()
-    return student
+
+    from app.models.course import Course, AcademicSession
+    from app.models.enrollment import Enrollment
+    acad_sess = (await db.execute(select(AcademicSession).where(AcademicSession.is_current == True))).scalar_one_or_none()
+    if not acad_sess:
+        acad_sess = (await db.execute(select(AcademicSession))).scalars().first()
+    if acad_sess:
+        active_courses = (await db.execute(select(Course).where(Course.is_active == True))).scalars().all()
+        for c in active_courses:
+            db.add(Enrollment(
+                id=uuid.uuid4(),
+                student_id=student.id,
+                course_id=c.id,
+                academic_session_id=acad_sess.id,
+                is_active=True,
+            ))
+        await db.flush()
+
+    loaded = await db.execute(
+        select(Student).where(Student.id == student.id).options(joinedload(Student.user), joinedload(Student.department))
+    )
+    return loaded.scalar_one()
 
 async def list_students(db: AsyncSession, page: int = 1, page_size: int = 20, search: Optional[str] = None):
     """List students with pagination and search."""
     stmt = select(Student).options(joinedload(Student.user), joinedload(Student.department))
+    count_stmt = select(func.count(Student.id))
     if search:
-        stmt = stmt.join(Student.user).where(
-            (User.full_name.ilike(f"%{search}%")) | 
+        search_filter = (
+            (User.full_name.ilike(f"%{search}%")) |
             (Student.enrollment_number.ilike(f"%{search}%")) |
             (User.email.ilike(f"%{search}%"))
         )
+        stmt = stmt.join(Student.user).where(search_filter)
+        count_stmt = count_stmt.join(Student.user).where(search_filter)
     
-    total_res = await db.execute(select(func.count(Student.id)))
+    total_res = await db.execute(count_stmt)
     total = total_res.scalar_one()
     
-    stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+    stmt = stmt.order_by(Student.enrollment_number.asc()).offset((page - 1) * page_size).limit(page_size)
     res = await db.execute(stmt)
     items = res.scalars().all()
     

@@ -85,6 +85,7 @@ export default function FacultyReportsPage() {
         </CardHeader>
         <CardContent className="p-0">
           {lowAttendanceStudents.length > 0 ? (
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-red-100/40 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
                 <tr>
@@ -109,6 +110,7 @@ export default function FacultyReportsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
               <CheckCircle className="h-4 w-4 text-green-500" />

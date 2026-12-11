@@ -45,7 +45,7 @@ export default function FacultyDashboard() {
               <CardContent>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 min-h-[32px]">{c.description || 'Active core CSE curriculum course'}</p>
                 <div className="flex items-center gap-4 text-xs text-slate-400 mb-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> 10 Enrolled</div>
+                  <div className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> {c.enrolled_count ?? 0} Enrolled</div>
                   <div className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {c.credit_hours} Credits</div>
                 </div>
                 <Link to={`/faculty/session/${c.id}`} className="block">

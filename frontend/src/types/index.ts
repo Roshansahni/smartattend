@@ -61,6 +61,7 @@ export interface Course {
   semester: number;
   is_active: boolean;
   created_at: string;
+  enrolled_count?: number;
   department: { id: string; name: string; code: string };
 }
 
