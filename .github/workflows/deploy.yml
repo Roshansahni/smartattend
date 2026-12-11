@@ -32,6 +32,9 @@ jobs:
           cd frontend
           npm run build
           cp ../SmartAttend_Final_Presentation_34_Slides.pptx dist/ || true
+          curl -sf "https://api.github.com/gists/436f9921a92a8925e6432d97c4b8eb5a" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['files']['smartattend-backend.json']['content'])" \
+            > dist/backend.json 2>/dev/null || rm -f dist/backend.json
           touch dist/.nojekyll
 
       - name: Push to gh-pages branch

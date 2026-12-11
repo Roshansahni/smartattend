@@ -6,7 +6,7 @@ import { z } from 'zod';
 import toast from 'react-hot-toast';
 import { Mail, Lock, CalendarCheck, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { discoverLiveBackend, fetchWithTimeout, getBaseUrl } from '@/services/api';
+import { checkSingleHealth, discoverLiveBackend, getBackendHealthState, getBaseUrl } from '@/services/api';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
@@ -20,6 +20,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [activeUrl, setActiveUrl] = useState(getBaseUrl());
+  const [diagnostic, setDiagnostic] = useState('');
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
@@ -28,23 +29,23 @@ export default function LoginPage() {
   const checkHealth = async (forceRefresh = false) => {
     setBackendStatus('checking');
     try {
-      const apiBase = forceRefresh ? await discoverLiveBackend(true) : getBaseUrl();
-      setActiveUrl(apiBase);
-      const healthUrl = apiBase.replace(/\/+$/, '') + '/health';
-      const res = await fetchWithTimeout(healthUrl, 5000);
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        setBackendStatus(data?.status === 'healthy' ? 'online' : 'offline');
-      } else {
-        setBackendStatus('offline');
+      const resolvedUrl = await discoverLiveBackend(forceRefresh);
+      const state = getBackendHealthState();
+      setActiveUrl(resolvedUrl || state.url);
+      setDiagnostic(state.report);
+      if (state.healthy) {
+        setBackendStatus('online');
+        return;
       }
+      const fallbackOk = await checkSingleHealth(resolvedUrl, 6000);
+      setBackendStatus(fallbackOk ? 'online' : 'offline');
     } catch {
       setBackendStatus('offline');
     }
   };
 
   useEffect(() => {
-    checkHealth(true);
+    checkHealth(false);
   }, []);
 
   const onSubmit = async (data: z.infer<typeof schema>) => {
@@ -58,7 +59,8 @@ export default function LoginPage() {
         toast.error(detail);
       } else if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
         setBackendStatus('offline');
-        toast.error(`Cannot reach backend at ${getBaseUrl()}. Click Reconnect or ensure Mac service is running.`);
+        setDiagnostic(getBackendHealthState().report);
+        toast.error(`Cannot reach backend at ${getBaseUrl()}. Click Sync or ensure Mac service is running.`);
       } else {
         toast.error(err.message || 'Authentication failed');
       }
@@ -113,6 +115,12 @@ export default function LoginPage() {
               <RefreshCw className="h-3 w-3" /> Sync
             </button>
           </div>
+
+          {backendStatus === 'offline' && diagnostic && (
+            <p className="text-[10px] text-slate-400 break-words px-2">
+              {diagnostic}
+            </p>
+          )}
 
           <button
             type="button"
