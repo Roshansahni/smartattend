@@ -80,8 +80,18 @@ start_tunnel() {
     tunnel_url=$(grep -o 'https://[-a-zA-Z0-9.]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | tail -n 1)
     if [ -n "$tunnel_url" ]; then
       CURRENT_TUNNEL_URL="$tunnel_url"
-      # Wait for Cloudflare edge DNS registration before publishing
-      sleep 5
+      local host="${tunnel_url#https://}"
+      # Poll Cloudflare 1.1.1.1 until DNS record exists, then wait 10s so ISP resolvers don't cache NXDOMAIN
+      local dns_wait=0
+      while [ $dns_wait -lt 20 ]; do
+        if [ -n "$(dig +short @1.1.1.1 "$host" 2>/dev/null)" ]; then
+          break
+        fi
+        sleep 1
+        dns_wait=$((dns_wait + 1))
+      done
+      sleep 10
+      dscacheutil -flushcache 2>/dev/null || true
       publish_tunnel_url "$tunnel_url"
       break
     fi
